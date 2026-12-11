@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IjazahChain — Verifikasi Ijazah Digital</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/sha256.js" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <svg class="defs" aria-hidden="true" focusable="false">
+    <defs>
+      <pattern id="guilloche" width="48" height="24" patternUnits="userSpaceOnUse">
+        <path d="M0 12 C 12 0, 24 24, 36 12 S 60 0, 72 12" fill="none" stroke="currentColor" stroke-width=".6"/>
+        <path d="M0 12 C 12 24, 24 0, 36 12 S 60 24, 72 12" fill="none" stroke="currentColor" stroke-width=".6"/>
+        <path d="M-12 12 C 0 4, 12 20, 24 12 S 48 4, 60 12" fill="none" stroke="currentColor" stroke-width=".4"/>
+      </pattern>
+      <symbol id="seal" viewBox="0 0 64 64">
+        <circle cx="32" cy="32" r="29" fill="none" stroke="currentColor" stroke-width="2"/>
+        <circle cx="32" cy="32" r="23" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="2 2.6"/>
+        <path d="M20 26 h24 v4 H20z M22 31 h3 v10 h-3z M30.5 31 h3 v10 h-3z M39 31 h3 v10 h-3z M19 42 h26 v3 H19z M32 17 l13 8 H19z" fill="currentColor"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <a class="skip" href="#main">Lewati ke konten</a>
+
+  <header class="topbar">
+    <a class="brand" href="#verifikasi" aria-label="IjazahChain, beranda">
+      <svg class="brand-seal"><use href="#seal"/></svg>
+      <span class="brand-name">IjazahChain</span>
+    </a>
+    <nav class="nav" aria-label="Menu utama">
+      <a href="#verifikasi" data-nav="verifikasi">Verifikasi</a>
+      <a href="#explorer" data-nav="explorer">Explorer</a>
+      <a href="#jaringan" data-nav="jaringan">Jaringan</a>
+      <a href="#terbitkan" data-nav="terbitkan" data-role="admin" hidden>Terbitkan</a>
+      <a href="#ijazah" data-nav="ijazah" data-role="admin auditor" hidden>Ijazah</a>
+      <a href="#lab" data-nav="lab" data-role="admin" hidden>Lab serangan</a>
+      <a href="#audit" data-nav="audit" data-role="admin auditor" hidden>Log audit</a>
+    </nav>
+    <div class="pulse" id="pulse" title="Status validator">
+      <span class="pulse-dots" id="pulseDots"></span>
+      <span class="pulse-height" id="pulseHeight">blok –</span>
+    </div>
+    <div class="account" id="account">
+      <button class="btn btn-ghost" id="loginBtn" type="button">Masuk</button>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+
+    <!-- ================= VERIFIKASI ================= -->
+    <section class="page" data-page="verifikasi">
+      <div class="verify-layout">
+        <div class="verify-intro">
+          <h1 class="display">Periksa keaslian ijazah</h1>
+          <p class="lede">Unggah berkas PDF ijazah. Sidik jari SHA-256-nya dihitung di browser Anda, lalu dicocokkan dengan catatan yang disepakati empat node validator. Berkasnya sendiri tidak dikirim ke server.</p>
+          <ol class="steps">
+            <li><strong>Hitung hash di perangkat Anda.</strong> Perubahan 1 bit saja menghasilkan hash yang sama sekali berbeda.</li>
+            <li><strong>Tanya semua node.</strong> Jawaban dipercaya bila mayoritas node memberi hasil yang identik.</li>
+            <li><strong>Buktikan keanggotaan.</strong> Merkle proof dihitung ulang di browser untuk memastikan transaksi benar ada di blok.</li>
+          </ol>
+        </div>
+
+        <form class="sheet" id="verifyForm" autocomplete="off">
+          <svg class="sheet-guilloche" aria-hidden="true"><rect width="100%" height="100%" fill="url(#guilloche)"/></svg>
+          <div class="sheet-inner">
+            <label class="drop" id="drop">
+              <input type="file" id="verifyFile" accept="application/pdf,.pdf">
+              <svg class="drop-icon" viewBox="0 0 48 48" aria-hidden="true"><path d="M12 4h17l9 9v31H12z M29 4v9h9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M18 24h14M18 30h14M18 36h9" stroke="currentColor" stroke-width="2"/></svg>
+              <span class="drop-title" id="dropTitle">Letakkan PDF ijazah di sini</span>
+              <span class="drop-sub" id="dropSub">atau klik untuk memilih berkas</span>
+            </label>
+            <div class="hash-preview" id="hashPreview" hidden>
+              <span class="muted">SHA-256 berkas (dihitung di browser)</span>
+              <code class="hash" id="fileHash"></code>
+            </div>
+            <div class="field">
+              <label for="verifyCertId">Nomor ijazah <span class="muted">(opsional)</span></label>
+              <input id="verifyCertId" name="certId" placeholder="contoh: UND-2026-00001" maxlength="64" spellcheck="false">
+            </div>
+            <div class="row">
+              <button class="btn btn-primary" type="submit">Periksa keaslian</button>
+              <button class="btn btn-ghost" type="button" id="verifyClear">Bersihkan</button>
+            </div>
+          </div>
+        </form>
+      </div>
+
+      <div id="verifyResult" class="verify-result" aria-live="polite"></div>
+    </section>
+
+    <!-- ================= EXPLORER ================= -->
+    <section class="page" data-page="explorer" hidden>
+      <div class="page-head">
+        <div>
+          <h1 class="display">Explorer blok</h1>
+          <p class="lede">Setiap blok menyimpan hash blok sebelumnya. Ubah satu blok, maka seluruh rantai sesudahnya putus.</p>
+        </div>
+        <div class="field field-inline">
+          <label for="explorerNode">Ledger milik</label>
+          <select id="explorerNode"></select>
+        </div>
+      </div>
+      <div class="chain-layout">
+        <ol class="chain" id="chain"></ol>
+        <aside class="block-detail" id="blockDetail">
+          <p class="empty">Pilih blok untuk melihat isi header, sertifikat commit, dan transaksinya.</p>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ================= JARINGAN ================= -->
+    <section class="page" data-page="jaringan" hidden>
+      <div class="page-head">
+        <div>
+          <h1 class="display">Jaringan validator</h1>
+          <p class="lede" id="networkLede">Konsorsium empat organisasi. Blok baru sah bila disetujui minimal tiga node.</p>
+        </div>
+        <div class="row">
+          <button class="btn btn-ghost" id="integrityBtn" type="button" data-role="admin auditor" hidden>Periksa integritas semua ledger</button>
+        </div>
+      </div>
+      <div class="ledgers" id="ledgers"></div>
+      <div class="split">
+        <div>
+          <h2 class="h2">Alur konsensus terakhir</h2>
+          <p class="muted small">Pre-prepare → prepare → commit. Bila leader mati atau curang, terjadi view-change.</p>
+          <ol class="trace" id="lastTrace"><li class="empty">Belum ada transaksi pada sesi ini.</li></ol>
+        </div>
+        <div>
+          <h2 class="h2">Log kejadian jaringan</h2>
+          <ol class="events" id="events"></ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= TERBITKAN ================= -->
+    <section class="page" data-page="terbitkan" hidden>
+      <div class="page-head">
+        <div>
+          <h1 class="display">Terbitkan ijazah</h1>
+          <p class="lede">Data publik dicatat di blockchain. Data pribadi dienkripsi AES-256-GCM dan hanya hash-nya yang masuk rantai.</p>
+        </div>
+      </div>
+      <form class="issue-form" id="issueForm" autocomplete="off">
+        <fieldset>
+          <legend>Data pada ijazah <span class="muted">(tercatat on-chain)</span></legend>
+          <div class="grid2">
+            <div class="field"><label for="f-nama">Nama lengkap</label><input id="f-nama" name="nama" required maxlength="120"></div>
+            <div class="field"><label for="f-nim">NIM</label><input id="f-nim" name="nim" required maxlength="30"></div>
+            <div class="field"><label for="f-prodi">Program studi</label><input id="f-prodi" name="prodi" required maxlength="120" value="Informatika"></div>
+            <div class="field"><label for="f-jenjang">Jenjang</label>
+              <select id="f-jenjang" name="jenjang"><option>D3</option><option selected>S1</option><option>S2</option><option>S3</option></select></div>
+            <div class="field"><label for="f-lulus">Tanggal lulus</label><input id="f-lulus" name="tanggalLulus" type="date" required></div>
+            <div class="field"><label for="f-predikat">Predikat</label>
+              <select id="f-predikat" name="predikat"><option>Memuaskan</option><option selected>Sangat Memuaskan</option><option>Dengan Pujian</option></select></div>
+            <div class="field"><label for="f-certid">Nomor ijazah <span class="muted">(kosongkan untuk otomatis)</span></label><input id="f-certid" name="certId" maxlength="64" spellcheck="false"></div>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Data pribadi <span class="muted">(terenkripsi, off-chain)</span></legend>
+          <div class="grid2">
+            <div class="field"><label for="f-nik">NIK</label><input id="f-nik" name="nik" inputmode="numeric" maxlength="16" pattern="\d{16}" title="16 digit angka"></div>
+            <div class="field"><label for="f-ipk">IPK</label><input id="f-ipk" name="ipk" inputmode="decimal" maxlength="4" placeholder="3.50"></div>
+            <div class="field"><label for="f-tempat">Tempat lahir</label><input id="f-tempat" name="tempatLahir" maxlength="60"></div>
+            <div class="field"><label for="f-tgllahir">Tanggal lahir</label><input id="f-tgllahir" name="tanggalLahir" type="date"></div>
+            <div class="field span2"><label for="f-email">Email</label><input id="f-email" name="email" type="email" maxlength="120"></div>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Berkas ijazah</legend>
+          <div class="radio-row">
+            <label><input type="radio" name="pdfMode" value="generate" checked> Buat PDF ijazah otomatis</label>
+            <label><input type="radio" name="pdfMode" value="upload"> Unggah PDF sendiri</label>
+          </div>
+          <input type="file" id="issuePdf" accept="application/pdf,.pdf" hidden>
+        </fieldset>
+        <div class="row">
+          <button class="btn btn-primary" type="submit" id="issueBtn">Terbitkan &amp; catat ke blockchain</button>
+        </div>
+      </form>
+      <div id="issueResult" aria-live="polite"></div>
+    </section>
+
+    <!-- ================= DAFTAR IJAZAH ================= -->
+    <section class="page" data-page="ijazah" hidden>
+      <div class="page-head">
+        <div>
+          <h1 class="display">Daftar ijazah</h1>
+          <p class="lede">Dibaca dari state yang disepakati mayoritas node. Membuka data pribadi atau dokumen akan tercatat permanen di log audit.</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="table" id="certTable">
+          <thead><tr><th>Nomor</th><th>Nama</th><th>Program studi</th><th>Lulus</th><th>Status</th><th>Blok</th><th><span class="sr">Aksi</span></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div id="certPanel"></div>
+    </section>
+
+    <!-- ================= LAB SERANGAN ================= -->
+    <section class="page" data-page="lab" hidden>
+      <div class="page-head">
+        <div>
+          <h1 class="display">Lab serangan</h1>
+          <p class="lede">Simulasikan ancaman nyata dan lihat bagaimana blockchain mendeteksi atau menolaknya. Serangan ledger benar-benar mengubah berkas <code>data/nodes/&lt;node&gt;/ledger.json</code> di disk.</p>
+        </div>
+        <div class="row">
+          <button class="btn btn-ghost" id="seedBtn" type="button">Isi data contoh</button>
+          <button class="btn btn-ghost" id="recoverAllBtn" type="button">Pulihkan semua node</button>
+          <button class="btn btn-ghost btn-danger-text" id="resetBtn" type="button">Reset jaringan</button>
+        </div>
+      </div>
+      <div class="labs" id="labs"></div>
+    </section>
+
+    <!-- ================= AUDIT ================= -->
+    <section class="page" data-page="audit" hidden>
+      <div class="page-head">
+        <div>
+          <h1 class="display">Log audit on-chain</h1>
+          <p class="lede">Setiap akses ke data pribadi dan dokumen dicatat sebagai transaksi bertanda tangan. Admin pun tidak bisa menghapusnya tanpa terdeteksi.</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="table" id="auditTable">
+          <thead><tr><th>Waktu</th><th>Aksi</th><th>Ijazah</th><th>Pelaku</th><th>Identitas</th><th>Blok</th><th>Tx</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span>IjazahChain — proyek mata kuliah Keamanan Informasi. Dilindungi konsensus BFT, ECDSA P-256, SHA-256, dan AES-256-GCM.</span>
+  </footer>
+
+  <dialog id="loginDialog" class="dialog">
+    <form method="dialog" id="loginForm" class="dialog-body">
+      <h2 class="h2">Masuk</h2>
+      <p class="muted small">Akun demo dibuat otomatis saat server pertama kali jalan. Lihat terminal atau berkas <code>data/akun-demo.txt</code>.</p>
+      <div class="field"><label for="l-user">Username</label><input id="l-user" name="username" autocomplete="username" required></div>
+      <div class="field"><label for="l-pass">Kata sandi</label><input id="l-pass" name="password" type="password" autocomplete="current-password" required></div>
+      <p class="form-error" id="loginError" role="alert"></p>
+      <div class="row">
+        <button class="btn btn-primary" type="submit" value="login">Masuk</button>
+        <button class="btn btn-ghost" type="button" id="loginCancel">Batal</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+</body>
+</html>
